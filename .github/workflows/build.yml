@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -23,3 +26,16 @@ jobs:
         with:
           name: MAIX-plugin
           path: out/MAIX.rhp
+
+      - name: Save plugin to build branch
+        shell: bash
+        run: |
+          mkdir -p /tmp/rhp && cp out/MAIX.rhp /tmp/rhp/
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan build
+          git rm -rf -q .
+          cp /tmp/rhp/MAIX.rhp .
+          git add MAIX.rhp
+          git commit -m "Built MAIX.rhp from ${GITHUB_SHA}"
+          git push -f origin build

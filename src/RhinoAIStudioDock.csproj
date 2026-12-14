@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Title>MAI-X</Title>
+    <Description>Native dockable MAI-X panel for Rhino 8</Description>
+    <Company>Sandy</Company>
+    <Version>1.0.0</Version>
+    <AssemblyName>MAIX</AssemblyName>
+    <RootNamespace>RhinoAIStudioDock</RootNamespace>
+    <TargetExt>.rhp</TargetExt>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RhinoCommon" Version="8.21.25188.17001" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>

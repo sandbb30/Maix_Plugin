@@ -43,6 +43,7 @@ namespace RhinoAIStudioDock
         private bool _busy;
         private bool _mcpStarted;
         private bool _processingAttachments;
+        private bool _connecting;
         private string _provider = "copilot";
         private string _modelingMode = "pro";
         private string _workflowMode = "model";
@@ -153,6 +154,10 @@ namespace RhinoAIStudioDock
 
                     _attachments.Clear();
                     Render();
+                }
+                else if (action == "connect")
+                {
+                    ConnectProvider(_provider);
                 }
                 else if (action == "mcp")
                 {
@@ -1518,6 +1523,120 @@ namespace RhinoAIStudioDock
             return (process.ExitCode, output, error);
         }
 
+        // ---------------------------------------------------------------- Connect AI
+        // One-click setup through VS Code: install the provider's extension,
+        // then open its sign-in. Nothing is installed outside VS Code.
+
+        private static readonly Dictionary<string, string> VsCodeExtensionIds = new()
+        {
+            ["claude"] = "anthropic.claude-code",
+            ["codex"] = "openai.chatgpt",
+            ["copilot"] = "GitHub.copilot-chat"
+        };
+
+        private async void ConnectProvider(string provider)
+        {
+            if (_busy || _connecting || !VsCodeExtensionIds.ContainsKey(provider))
+                return;
+
+            _connecting = true;
+            _messages.Add(("assistant", "MAI-X", "Connecting " + ProviderDisplayName(provider) + "..."));
+            Render();
+
+            string result;
+            try
+            {
+                result = await Task.Run(() => ConnectProviderWork(provider));
+            }
+            catch (Exception ex)
+            {
+                result = "Could not connect " + ProviderDisplayName(provider) + ": " + ex.Message;
+            }
+
+            Eto.Forms.Application.Instance.AsyncInvoke(() =>
+            {
+                _connecting = false;
+                _messages.Add(("assistant", "MAI-X", result));
+                Render();
+            });
+        }
+
+        private static string ConnectProviderWork(string provider)
+        {
+            string name = ProviderDisplayName(provider);
+            string exe = FindExecutable(provider);
+
+            if (string.IsNullOrWhiteSpace(exe))
+            {
+                string code = FindVsCodeCli();
+                if (code == null)
+                    return "VS Code was not found. Install it from https://code.visualstudio.com/download, then click Connect again.";
+
+                var install = RunProcess(code, new List<string> { "--install-extension", VsCodeExtensionIds[provider] });
+                if (install.exitCode != 0)
+                    return "VS Code could not install the " + name + " extension: " +
+                        (string.IsNullOrWhiteSpace(install.error) ? install.output : install.error).Trim();
+
+                exe = FindExecutable(provider);
+                if (string.IsNullOrWhiteSpace(exe))
+                {
+                    // Extension installed, but its command-line tool is not available yet.
+                    StartDetached(code, "");
+                    return name + " extension installed. VS Code is opening: sign in to " + name +
+                        " there once, then send your message in MAI-X.";
+                }
+            }
+
+            OpenSignIn(provider, exe);
+            return "A sign-in window opened for " + name + ". " +
+                (provider == "codex"
+                    ? "Choose 'Sign in with ChatGPT' in the browser, then close the window."
+                    : "Sign in in the browser (type /login if it does not ask), then close the window.") +
+                " After that, just send your message.";
+        }
+
+        private static string FindVsCodeCli()
+        {
+            foreach (string folder in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+            {
+                try
+                {
+                    string candidate = Path.Combine(folder.Trim(), "code.cmd");
+                    if (File.Exists(candidate)) return candidate;
+                }
+                catch { }
+            }
+
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            return new[]
+            {
+                Path.Combine(local, "Programs", "Microsoft VS Code", "bin", "code.cmd"),
+                Path.Combine(programFiles, "Microsoft VS Code", "bin", "code.cmd")
+            }.FirstOrDefault(File.Exists);
+        }
+
+        // Opens a visible console running the provider's sign-in, so the user can finish it.
+        private static void OpenSignIn(string provider, string exe)
+        {
+            string args = provider == "codex" ? "login" : "";
+            StartDetached(exe, args);
+        }
+
+        private static void StartDetached(string exe, string args)
+        {
+            string comspec = Environment.GetEnvironmentVariable("COMSPEC") ?? "cmd.exe";
+            var psi = new ProcessStartInfo
+            {
+                FileName = comspec,
+                // cmd /k ""C:\path\tool.exe" args" keeps the window open after sign-in.
+                Arguments = "/k \"\"" + exe + "\" " + args + "\"",
+                UseShellExecute = true,
+                WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            };
+            Process.Start(psi)?.Dispose();
+        }
+
         private static string ProviderDisplayName(string provider)
         {
             if (provider == "copilot")
@@ -1789,6 +1908,7 @@ textarea{font-size:12px;height:66px;color:var(--ink)}textarea::placeholder{color
       <span class='pill __MCP_CLASS__'>__MCP_TEXT__</span>
       <span class='pill __PROVIDER_CLASS__'>__PROVIDER_TEXT__</span>
       <button class='small' onclick='startMcp()'>Launch MAI-X</button>
+      <button class='small' __CONNECT_DISABLED__ onclick='connectAi()'>__CONNECT_TEXT__</button>
     </div>
   </div>
 
@@ -1831,6 +1951,7 @@ function removeAttachment(i){nav('rhinoai://removeattachment?index='+i);}
 function clearAttachments(){nav('rhinoai://clearattachments');}
 function newChat(){nav('rhinoai://clear');}
 function startMcp(){nav('rhinoai://mcp');}
+function connectAi(){nav('rhinoai://connect');}
 function sendMessage(){
   var p=document.getElementById('p');
   var t=(p.value||'').trim();
@@ -1876,6 +1997,9 @@ window.addEventListener('load',function(){
                 .Replace("__MCP_TEXT__", displayedPort > 0 ? "MAI-X connected" : "MAI-X not launched")
                 .Replace("__PROVIDER_CLASS__", providerStateClass)
                 .Replace("__PROVIDER_TEXT__", Escape(providerStateText))
+                .Replace("__CONNECT_TEXT__", _connecting ? "Connecting..." :
+                    (providerReady ? "Sign in" : "Connect " + ProviderDisplayName(_provider)))
+                .Replace("__CONNECT_DISABLED__", (_busy || _connecting) ? "disabled" : "")
                 .Replace("__MESSAGES__", BuildMessagesHtml())
                 .Replace("__ATTACHMENTS__", BuildAttachmentHtml())
                 .Replace("__SELECTION_INFO__", BuildSelectionHtml())

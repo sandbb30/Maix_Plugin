@@ -37,5 +37,11 @@ namespace RhinoAIStudioDock
                 return LoadReturnCode.ErrorShowDialog;
             }
         }
+
+        protected override void OnShutdown()
+        {
+            Mcp.MaixMcpServer.StopAll();
+            base.OnShutdown();
+        }
     }
 }

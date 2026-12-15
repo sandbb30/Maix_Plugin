@@ -198,31 +198,8 @@ namespace RhinoAIStudioDock
             return result;
         }
 
-        // McNeel RhinoAI exposes TryGetPortFor(RhinoDoc, out int).
-        // Resolve it from the already loaded MCP plugin to avoid a version-specific
-        // binary dependency. Unknown MCP versions fail closed.
-        private static int GetDocumentPort(RhinoDoc doc)
-        {
-            if (doc == null) return 0;
-            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                // RhinoAI plugin-v0.4.0 uses Rhino.AI.RhinoAIHost.
-                // Earlier/development builds use RhMcp.RhinoMcpHost.
-                var host = assembly.GetType("Rhino.AI.RhinoAIHost", false) ??
-                           assembly.GetType("RhMcp.RhinoMcpHost", false);
-                if (host == null) continue;
-                var method = host.GetMethod("TryGetPortFor",
-                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
-                    System.Reflection.BindingFlags.Static, null,
-                    new[] { typeof(RhinoDoc), typeof(int).MakeByRefType() }, null);
-                if (method == null) continue;
-                object[] args = { doc, 0 };
-                if (method.Invoke(null, args) is bool ok && ok &&
-                    args[1] is int port && port > 0 && port <= 65535)
-                    return port;
-            }
-            return 0;
-        }
+        // MAI-X runs its own Rhino MCP server, pinned to one document.
+        private static int GetDocumentPort(RhinoDoc doc) => Mcp.MaixMcpServer.PortFor(doc);
 
         private static bool MultipleRhinoProcesses()
         {
@@ -258,7 +235,7 @@ namespace RhinoAIStudioDock
                     throw new InvalidOperationException("No active Rhino document.");
                 uint serial = doc.RuntimeSerialNumber;
                 if (GetDocumentPort(doc) <= 0)
-                    RhinoApp.RunScript("_MCPStart _Enter", false);
+                    Mcp.MaixMcpServer.StartFor(doc);
                 var current = RhinoDoc.ActiveDoc;
                 int port = current != null && current.RuntimeSerialNumber == serial
                     ? GetDocumentPort(current) : 0;
@@ -269,7 +246,7 @@ namespace RhinoAIStudioDock
                     _messages.Add((
                         "assistant",
                         "MAI-X",
-                        ok ? "Rhino MCP connected to this document on localhost:" + port + "." : "Could not verify the MCP listener for this document. Run MCPStart or MCPStatus and retry. No unverified routing will be used."
+                        ok ? "MAI-X MCP server running for this document at http://localhost:" + port + "/mcp" : "Could not start the MAI-X MCP server for this document."
                     ));
                 }
             }
@@ -680,7 +657,7 @@ namespace RhinoAIStudioDock
                         throw new InvalidOperationException("The active file changed while connecting MCP.");
                     int port = GetDocumentPort(doc);
                     if (port <= 0)
-                        throw new InvalidOperationException("Cannot verify this document's MCP listener. Run MCPStart in this Rhino window, then retry. If it still fails, check RhinoAI with MCPStatus. No modelling was sent.");
+                        throw new InvalidOperationException("Could not start the MAI-X MCP server for this document. Click Connect MCP, or run MAIXMcp, then retry. No modelling was sent.");
                     _targetPort = port;
                     _mcpStarted = true;
                 }

@@ -1464,7 +1464,7 @@ namespace RhinoAIStudioDock
         private static (int exitCode, string output, string error) RunProcess(
             string executable,
             List<string> arguments, string input = null,
-            Dictionary<string, string> environment = null)
+            Dictionary<string, string> environment = null, int timeoutMs = -1)
         {
             bool isCmd =
                 executable.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) ||
@@ -1516,7 +1516,11 @@ namespace RhinoAIStudioDock
                 process.StandardInput.Write(input);
                 process.StandardInput.Close();
             }
-            process.WaitForExit();
+            if (!process.WaitForExit(timeoutMs))
+            {
+                try { process.Kill(true); } catch { }
+                return (-999, "", "Timed out.");
+            }
             string output = outputTask.GetAwaiter().GetResult();
             string error = errorTask.GetAwaiter().GetResult();
 
@@ -1540,7 +1544,8 @@ namespace RhinoAIStudioDock
                 return;
 
             _connecting = true;
-            _messages.Add(("assistant", "MAI-X", "Connecting " + ProviderDisplayName(provider) + "..."));
+            _messages.Add(("assistant", "MAI-X", "Connecting " + ProviderDisplayName(provider) +
+                "... If it is not set up yet, VS Code installs its extension first (1-3 minutes, no progress shown). A sign-in window opens when it is done."));
             Render();
 
             string result;
@@ -1572,7 +1577,11 @@ namespace RhinoAIStudioDock
                 if (code == null)
                     return "VS Code was not found. Install it from https://code.visualstudio.com/download, then click Connect again.";
 
-                var install = RunProcess(code, new List<string> { "--install-extension", VsCodeExtensionIds[provider] });
+                var install = RunProcess(code, new List<string> { "--install-extension", VsCodeExtensionIds[provider] },
+                    timeoutMs: 4 * 60 * 1000);
+                if (install.exitCode == -999)
+                    return "VS Code did not finish installing the " + name + " extension within 4 minutes. " +
+                        "Open VS Code, install '" + VsCodeExtensionIds[provider] + "' from Extensions, then click Connect again.";
                 if (install.exitCode != 0)
                     return "VS Code could not install the " + name + " extension: " +
                         (string.IsNullOrWhiteSpace(install.error) ? install.output : install.error).Trim();

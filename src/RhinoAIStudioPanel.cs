@@ -762,7 +762,7 @@ namespace RhinoAIStudioDock
                     _messages.Add((
                         "assistant",
                         ProviderDisplayName(providerForTurn),
-                        "AI error: " + ex.Message
+                        FriendlyError(providerForTurn, ex.Message)
                     ));
 
                     _busy = false;
@@ -775,6 +775,18 @@ namespace RhinoAIStudioDock
                 foreach (var attachment in attachmentsForTurn)
                     CleanupAttachment(attachment);
             }
+        }
+
+        private static string FriendlyError(string provider, string message)
+        {
+            string m = message ?? "";
+            if (m.IndexOf("not logged in", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("/login", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("please log in", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("not authenticated", StringComparison.OrdinalIgnoreCase) >= 0)
+                return ProviderDisplayName(provider) + " is not signed in yet. Click Sign in, finish signing in " +
+                    "in the browser (type /login in the window if asked), close the window, then send again.";
+            return "AI error: " + m;
         }
 
         private static bool IsWorkflow(string value) =>
@@ -1623,7 +1635,9 @@ namespace RhinoAIStudioDock
             return "A sign-in window opened for " + name + ". " +
                 (provider == "codex"
                     ? "Choose 'Sign in with ChatGPT' in the browser, then close the window."
-                    : "Sign in in the browser (type /login if it does not ask), then close the window.") +
+                    : provider == "claude"
+                        ? "Choose 'Claude account with subscription', finish in the browser (type /login if it does not ask), then close the window."
+                        : "Sign in in the browser (type /login if it does not ask), then close the window.") +
                 " After that, just send your message.";
         }
 
@@ -1651,7 +1665,8 @@ namespace RhinoAIStudioDock
         // Opens a visible console running the provider's sign-in, so the user can finish it.
         private static void OpenSignIn(string provider, string exe)
         {
-            string args = provider == "codex" ? "login" : "";
+            // Codex has a login command; Claude Code accepts /login as its first input.
+            string args = provider == "codex" ? "login" : provider == "claude" ? "/login" : "";
             StartDetached(exe, args);
         }
 

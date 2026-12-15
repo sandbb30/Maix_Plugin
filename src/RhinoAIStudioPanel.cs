@@ -246,7 +246,7 @@ namespace RhinoAIStudioDock
                     _messages.Add((
                         "assistant",
                         "MAI-X",
-                        ok ? "MAI-X MCP server running for this document at http://localhost:" + port + "/mcp" : "Could not start the MAI-X MCP server for this document."
+                        ok ? "MAI-X launched and connected to this model." : "MAI-X could not launch for this model."
                     ));
                 }
             }
@@ -657,7 +657,7 @@ namespace RhinoAIStudioDock
                         throw new InvalidOperationException("The active file changed while connecting MCP.");
                     int port = GetDocumentPort(doc);
                     if (port <= 0)
-                        throw new InvalidOperationException("Could not start the MAI-X MCP server for this document. Click Connect MCP, or run MAIXMcp, then retry. No modelling was sent.");
+                        throw new InvalidOperationException("MAI-X could not launch for this model. Click Launch MAI-X, then retry. No modelling was sent.");
                     _targetPort = port;
                     _mcpStarted = true;
                 }
@@ -1788,7 +1788,7 @@ textarea{font-size:12px;height:66px;color:var(--ink)}textarea::placeholder{color
     <div class='status'>
       <span class='pill __MCP_CLASS__'>__MCP_TEXT__</span>
       <span class='pill __PROVIDER_CLASS__'>__PROVIDER_TEXT__</span>
-      <button class='small' onclick='startMcp()'>Connect MCP</button>
+      <button class='small' onclick='startMcp()'>Launch MAI-X</button>
     </div>
   </div>
 
@@ -1873,7 +1873,7 @@ window.addEventListener('load',function(){
                 .Replace("__FAST_SELECTED__", _modelingMode == "fast" ? "selected" : "")
                 .Replace("__PRO_SELECTED__", _modelingMode == "pro" ? "selected" : "")
                 .Replace("__MCP_CLASS__", displayedPort > 0 ? "on" : "off")
-                .Replace("__MCP_TEXT__", displayedPort > 0 ? "Document MCP ready" : "Connect MCP")
+                .Replace("__MCP_TEXT__", displayedPort > 0 ? "MAI-X connected" : "MAI-X not launched")
                 .Replace("__PROVIDER_CLASS__", providerStateClass)
                 .Replace("__PROVIDER_TEXT__", Escape(providerStateText))
                 .Replace("__MESSAGES__", BuildMessagesHtml())

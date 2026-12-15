@@ -82,7 +82,7 @@ namespace RhinoAIStudioDock.Mcp
                 {
                     var doc = RhinoDoc.FromRuntimeSerialNumber(_docSerial);
                     if (doc == null)
-                        throw new InvalidOperationException("The pinned Rhino document is closed. Click Connect MCP in MAI-X again.");
+                        throw new InvalidOperationException("The pinned Rhino document is closed. Click Launch MAI-X again.");
 
                     uint undo = tool.Mutates ? doc.BeginUndoRecord("MAI-X: " + tool.Name) : 0;
                     try

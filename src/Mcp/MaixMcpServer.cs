@@ -98,7 +98,7 @@ namespace RhinoAIStudioDock.Mcp
             _listener.Prefixes.Add("http://localhost:" + port + "/");
             _listener.Start();
             Task.Run(AcceptLoop);
-            RhinoApp.WriteLine("MAI-X launched (" + Url + ")");
+            RhinoApp.WriteLine("MAI-X connected");
         }
 
         private async Task AcceptLoop()

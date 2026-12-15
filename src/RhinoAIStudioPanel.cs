@@ -1248,10 +1248,13 @@ namespace RhinoAIStudioDock
                 "--approve-for-me",
                 "--skip-git-repo-check",
                 "--cd", workspace,
-                "-c", "mcp_servers.rhino.enabled=false",
                 "-c", "mcp_servers.rhino_locked={url=\"http://localhost:" + _targetPort +
                     "/\",enabled=true,required=true,startup_timeout_sec=30,tool_timeout_sec=300}"
             };
+            // Only switch off a user-configured "rhino" server if one exists:
+            // overriding a missing server creates an invalid entry in Codex.
+            if (CodexHasServer("rhino"))
+                args.AddRange(new[] { "-c", "mcp_servers.rhino.enabled=false" });
             foreach (string image in attachments)
             {
                 args.Add("--image");
@@ -1286,6 +1289,26 @@ namespace RhinoAIStudioDock
                 try { if (File.Exists(outputPath)) File.Delete(outputPath); } catch { }
                 try { if (Directory.Exists(workspace)) Directory.Delete(workspace, false); } catch { }
             }
+        }
+
+        private static bool CodexHasServer(string name)
+        {
+            try
+            {
+                string codexHome = Environment.GetEnvironmentVariable("CODEX_HOME");
+                if (string.IsNullOrWhiteSpace(codexHome))
+                    codexHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
+                string config = Path.Combine(codexHome, "config.toml");
+                if (!File.Exists(config)) return false;
+                return File.ReadLines(config).Any(line =>
+                {
+                    string t = line.Trim().Replace(" ", "");
+                    return t.StartsWith("[mcp_servers." + name + "]", StringComparison.OrdinalIgnoreCase) ||
+                           t.StartsWith("[mcp_servers.\"" + name + "\"]", StringComparison.OrdinalIgnoreCase) ||
+                           t.StartsWith("[mcp_servers." + name + ".", StringComparison.OrdinalIgnoreCase);
+                });
+            }
+            catch { return false; }
         }
 
         private string ExecuteClaude(string claude, string prompt, List<string> attachments)
